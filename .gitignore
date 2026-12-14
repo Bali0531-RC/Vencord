@@ -24,3 +24,4 @@ ExtensionCache/
 
 setup-nitro-sniper-linux.sh
 setup-nitro-sniper-windows.ps1
+.env
