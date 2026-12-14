@@ -4,6 +4,7 @@ Auto-resolves merge conflicts after syncing with upstream Vendicated/Vencord.
 
 Strategy per file:
   src/utils/constants.ts  — keep BOTH HEAD and upstream sections (additive: new devs).
+  .gitignore              — union of both sides (order kept, duplicates dropped).
   All other files         — abort with an error (needs manual resolution).
 """
 
@@ -52,6 +53,33 @@ def resolve_keep_both(path: str) -> None:
     print(f"  resolved: {path}")
 
 
+def resolve_union_lines(path: str) -> None:
+    """Resolve a line-list file (e.g. .gitignore) by keeping lines from both sides."""
+    with open(path) as f:
+        src = f.read()
+
+    def merge(m: re.Match) -> str:
+        seen, out = set(), []
+        for line in m.group(1).splitlines() + m.group(2).splitlines():
+            if line.strip() and line in seen:
+                continue
+            seen.add(line)
+            out.append(line)
+        return "\n".join(out)
+
+    resolved = CONFLICT_RE.sub(merge, src)
+
+    if "<<<<<<<" in resolved:
+        print(f"ERROR: could not fully resolve all conflicts in {path}", file=sys.stderr)
+        sys.exit(1)
+
+    with open(path, "w") as f:
+        f.write(resolved)
+
+    subprocess.run(["git", "add", path], check=True)
+    print(f"  resolved: {path}")
+
+
 def main() -> None:
     files = conflicted_files()
 
@@ -65,6 +93,9 @@ def main() -> None:
         if path == "src/utils/constants.ts":
             print(f"Resolving {path} (keep-both strategy)...")
             resolve_keep_both(path)
+        elif path == ".gitignore":
+            print(f"Resolving {path} (union strategy)...")
+            resolve_union_lines(path)
         else:
             print(
                 f"ERROR: unexpected conflict in '{path}'. "
